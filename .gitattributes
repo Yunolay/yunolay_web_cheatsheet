@@ -1,0 +1,5 @@
+# テキストは LF に正規化（Windows でも CRLF をコミットしない）
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.ico binary
