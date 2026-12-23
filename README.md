@@ -1,108 +1,105 @@
 # Yunolay's Web CheatSheet
 
-Pentest / CTF のコマンド・手法チートシート。**依存パッケージなし**、Node.js だけで動くデータ駆動の静的サイトジェネレータ。
-配色・タイポは [yunolay.com](https://yunolay.com) に合わせてある（別ディレクトリの独立プロジェクト）。
+> [!IMPORTANT]
+> **This project has moved to [yunolay.com/cheatsheet](https://yunolay.com/cheatsheet/).**
+>
+> The cheatsheet is now maintained directly on yunolay.com, which has more pages and newer content.
+> This repository is kept as a reference for the original static site generator and no longer reflects the live site.
+
+A command and technique cheatsheet for pentesting and CTFs, built with a small data-driven static site generator. It needs only Node.js and has **no package dependencies**.
+
+## Running it locally
 
 ```
-node build.mjs     # src/ から dist/cheatsheet/ を生成（整合性チェック付き）
-node preview.mjs   # http://localhost:8080/cheatsheet/ で確認（埋まってたら自動で次のポート）
+node build.mjs     # generate dist/cheatsheet/ from src/ (with consistency checks)
+node preview.mjs   # serve at http://localhost:8080/cheatsheet/ (tries the next port if busy)
 ```
 
-出力先は `site.config.mjs` の `base`（既定 `'cheatsheet'`）で決まり、`dist/cheatsheet/` 配下に生成される。
-→ 公開 URL は **`https://yunolay.com/cheatsheet/`** のようにサブパスになる。
+The output directory is set by `base` in `site.config.mjs` (default: `'cheatsheet'`). Set it to `''` to generate directly into `dist/`. All links are relative, so the output works from a subpath or over `file://`.
 
-公開は `dist/cheatsheet/` の中身を、サーバの `public_html/cheatsheet/` に置くだけ：
+> [!WARNING]
+> Do not deploy this build to `yunolay.com/cheatsheet/`. It would overwrite newer live pages with the older versions in this repository.
+
+## Features
+
+- **Commands are data.** Write `cmd('nmap ... $target_ip')` instead of hand-written HTML and JavaScript.
+- **Shared variables.** Values entered in the variable bar (target IP, port, and so on) are filled into every command, saved in `localStorage`, and shared across pages. Clear a field to restore its default.
+- **Generated UI.** Copy buttons, tables of contents, breadcrumbs, and the current page in the sidebar are generated automatically.
+
+## Project structure
 
 ```
-scp -r dist/cheatsheet xserver:~/yunolay.com/public_html/
-```
-
-相対パスで組んでいるので、サブパスに置いても `file://` で開いても壊れない。
-ルート直下に出したいときは `base` を `''` にする（`dist/` 直下に生成）。
-
-## 構成
-
-```
-site.config.mjs          サイト名・リンクなどの設定
+site.config.mjs          Site name, links, and other settings
 src/
   data/
-    vars.mjs             コマンド中の $変数（Target IP 等）の定義
-    nav.mjs              左サイドのナビゲーション構造
-  pages/                 1ファイル = 1ページ（サブフォルダ可）
-    overview.mjs
-    web_attack/sql_injection.mjs
-    ...
-  lib.mjs                ページ記述ヘルパー（h2/p/cmd/code/note…）と描画
-  layout.mjs             HTML シェル（ヘッダ・サイドバー・変数バー・目次）
-  static/                そのまま dist/cheatsheet/ にコピーされる（CSS / JS / favicon）
-build.mjs / preview.mjs
-dist/cheatsheet/         生成物（.gitignore 推奨）
+    vars.mjs             Definitions of the $variables used in commands
+    nav.mjs              Sidebar navigation
+  pages/                 One file per page (subfolders allowed)
+  lib.mjs                Page helpers (h2/p/cmd/code/note...) and rendering
+  layout.mjs             HTML shell (header, sidebar, variable bar, table of contents)
+  static/                Copied as is to dist/cheatsheet/ (CSS, JS, favicon)
+build.mjs                Site generator
+preview.mjs              Local preview server
+dist/                    Generated output (git-ignored)
 ```
 
-## 旧実装から変わったところ
+## Adding content
 
-- コマンドは **データ**（`cmd('nmap ... $target_ip')`）として書く。HTML・JS を手書きしない。
-- 変数置換は **1本の共有JS**（`src/static/assets/js/app.js`）に集約。
-  イベント委譲なので、ページ内のコマンドが 1 個でも 1000 個でも同じコードで動く
-  （旧実装のような `commandText1..100` の固定ループ・ID重複・`null` 例外はもう無い）。
-- 置換は **非破壊**。変数バーに入れた値は `localStorage` に保存され、全ページで共有。空にすれば既定値に戻る。
-- コピーボタン・目次・パンくず・サイドバーの現在地表示は全部 **自動生成**。
+### Add a page
 
-## コンテンツの足し方（これをやっても壊れない）
-
-### ページを1枚足す
-
-1. `src/pages/` に `foo.mjs` を作る（サブフォルダに置くなら `src/pages/bar/foo.mjs` → URL は `/bar/foo.html`）：
+1. Create `src/pages/foo.mjs`. For a subfolder, `src/pages/bar/foo.mjs` becomes `/bar/foo.html`.
 
    ```js
-   import { h2, h3, p, cmd, code, note } from '../lib.mjs';   // サブフォルダなら '../../lib.mjs'
+   import { h2, p, cmd, code, note } from '../lib.mjs';   // '../../lib.mjs' from a subfolder
    export default {
-     slug: 'foo',                 // サブフォルダなら 'bar/foo'
+     slug: 'foo',                 // 'bar/foo' in a subfolder
      title: 'Foo',
-     eyebrow: 'cat foo.md',       // 見出し上の緑のプロンプト行（任意）
-     lead: '1行の説明（任意）',
+     eyebrow: 'cat foo.md',       // green prompt line above the title (optional)
+     lead: 'One-line description (optional)',
      body: [
        h2('Section'),
-       p('段落。`inline code` と [internal link](overview) / [external ↗](https://example.com) が書ける。'),
-       cmd('some-tool $target_ip -p $target_port', { note: '右肩の補足（任意）' }),
-       code('出力例やペイロード（コピー対象外）', 'bash'),
-       note('青いヒント枠'),
+       p('Supports `inline code`, [internal links](overview), and [external links](https://example.com).'),
+       cmd('some-tool $target_ip -p $target_port', { note: 'Side note (optional)' }),
+       code('Sample output or payload', 'bash'),
+       note('A blue hint box'),
      ],
    };
    ```
 
-2. `src/data/nav.mjs` の該当グループに `{ slug: 'foo', label: 'Foo' }` を足す（サイドバーに出る）。
-3. `node build.mjs`。
+2. Add `{ slug: 'foo', label: 'Foo' }` to a group in `src/data/nav.mjs`.
+3. Run `node build.mjs`.
 
-### 使えるヘルパー（`src/lib.mjs`）
+### Page helpers
 
-| ヘルパー | 用途 |
+| Helper | Purpose |
 |---|---|
-| `h2 / h3 / h4(text)` | 見出し（`h2` は右の目次にも載る） |
-| `p(text)` | 段落。`` `code` ``・`[label](slug または URL)` が使える |
-| `ul([...])` | 箇条書き |
-| `cmd(command, { note })` | コピーできるコマンド行。`$変数` は自動で置換対象になる |
-| `code(text, lang)` | コピー対象外のコード/出力/ペイロード枠 |
-| `note(text) / warn(text)` | ヒント枠（青 / 赤） |
+| `h2 / h3 / h4(text)` | Headings (`h2` also appears in the table of contents) |
+| `p(text)` | Paragraph; supports `` `code` `` and `[label](slug or URL)` |
+| `ul([...])` | Bulleted list |
+| `cmd(command, { note })` | Copyable command; `$variables` are substituted automatically |
+| `code(text, lang)` | Code, output, or payload block without a copy button |
+| `note(text) / warn(text)` | Callout box (blue / red) |
 
-### 変数を増やす
+### Add a variable
 
-`src/data/vars.mjs` に1行足すだけ。変数バーの入力欄とコマンド置換に自動反映される。
+Add one line to `src/data/vars.mjs`. It then appears in the variable bar and is substituted in commands.
 
 ```js
 { key: 'wordlist', label: 'Wordlist', def: '/usr/share/wordlists/rockyou.txt' },
 ```
 
-### ビルドが守ってくれること
+### Build checks
 
-`node build.mjs` は生成前にチェックし、問題があれば **壊れた HTML を出さずにエラーで停止**する：
+The build stops with an error, without writing broken HTML, if:
 
-- `slug` / `title` / `body` が無い、`body` が配列でない
-- `slug` の重複
-- （警告）nav にあるのにページが無い／ページがあるのに nav 未登録
-- （警告）`vars.mjs` に無い `$…_ip` のような変数をコマンドで使っている
+- a page is missing `slug`, `title`, or `body`, or `body` is not an array
+- two pages share the same `slug`
 
----
+It prints a warning if:
 
-教育・学習目的の pentest/CTF リファレンス。**許可された対象にのみ使用すること。**
-```
+- a navigation entry has no page, or a page is not in the navigation
+- a command uses an undefined variable whose name ends in `_ip`, `_port`, `_domain`, `_host`, `_url`, or `_name`
+
+## Disclaimer
+
+For educational use in pentesting and CTFs. **Use it only against systems you are authorized to test.**
